@@ -1,0 +1,58 @@
+\documentclass[conference]{IEEEtran}
+\usepackage{amsmath,amssymb,graphicx,booktabs,cite}
+\title{One Simulated Trace Is Enough---Until the Control Flow Is Constant: SPA of Textbook RSA-CRT}
+\author{\IEEEauthorblockN{Parniyan Malekzadeh Varnousfaderani}
+\IEEEauthorblockA{Department of Electrical and Computer Engineering\\
+Isfahan University of Technology, Isfahan, Iran\\
+parnian.malekzadeh1@gmail.com}}
+\begin{document}
+\maketitle
+\begin{abstract}
+RSA decryption on embedded tokens uses the Chinese Remainder Theorem so that two half-size exponentiations replace one full one. If those exponentiations are textbook square-and-multiply, a simple power analysis (SPA) of the square versus multiply pattern recovers the secret CRT exponent \(d_p\) from a single trace. This paper is a seeded Python re-implementation of that attack, not a new technique and not a hardware capture. On 1024-bit moduli, noiseless opcode SPA recovered \(d_p\) in 100\% of trials (seeds \(\{0,\ldots,4\}\)) and factored \(n\) by \(\gcd(a^{e d_p}-a,n)\). Dummy multiplies and a Montgomery ladder made that distinguisher fail. Message blinding did not, because it randomizes the base rather than the exponent. Exponent blinding hid the short \(d_p\) but the recovered \(d_p'=d_p+k(p-1)\) still factored \(n\). Simulated traces only: no ChipWhisperer, no OpenSSL, no real tokens.
+\end{abstract}
+\begin{IEEEkeywords}
+RSA-CRT, simple power analysis, square-and-multiply, blinding, Montgomery ladder
+\end{IEEEkeywords}
+
+\section{Introduction}
+CRT is why RSA decrypt is fast on cards: \(m_p=c^{d_p}\bmod p\), \(m_q=c^{d_q}\bmod q\), then Garner's recombination. Square-and-multiply leaks each remaining bit of \(d_p\) if a multiply is visible after a square~\cite{messerges1999}. This paper tabulates that leak against the usual countermeasures. The threat model is one (or a few) simulated traces of a single CRT decrypt, known public \((n,e)\), and known sample alignment. Success is either exact recovery of \(d_p\), or an integer \(x\) such that \(\gcd(a^{ex}-a\bmod n,n)\) is a nontrivial factor. Those two metrics diverge under exponent blinding. Coursework and TA material are background, not the contribution.
+
+\section{Related work}
+Messerges, Dabbish, and Sloan investigated SPA of modular exponentiation on smart cards~\cite{messerges1999}. Kocher, Jaffe, and Jun introduced DPA~\cite{kocher1999}; we stay at SPA. Coron proposed message blinding, exponent blinding, and dummy operations~\cite{coron1999}. The Montgomery ladder gives a constant multiply-square pattern~\cite{montgomery1987}. Kocher's timing attack~\cite{kocher1996} is ancestral; we do not measure wall-clock of \texttt{pow}. Boneh, DeMillo, and Lipton's Bellcore attack~\cite{bdl1997} is a \emph{fault} attack on CRT recombination and is not implemented.
+
+\section{RSA-CRT and the implementations}
+Keygen produces \(n=pq\) of 512 or 1024 bits, \(e=65537\), \(d_p=d\bmod(p-1)\). Garner: \(h=q_{\mathrm{inv}}(m_p-m_q)\bmod p\), \(m=m_q+hq\). Five private paths share the same public key: CRT+SAM; message blinding \(c'=cr^{e}\); exponent blinding \(d_p'=d_p+k(p-1)\) with a fresh 32-bit \(k\); square-and-multiply-always; Montgomery ladder. Left-to-right SAM uses an implicit leading 1: for each remaining bit, square (opcode S) and multiply by the base (opcode M) iff the bit is 1. Each square or multiply emits one sample (opcode plus Hamming weight of the result modulo \(2^{64}\)). SPA is run on the \(p\)-side trace.
+
+\section{SPA and the gcd finish}
+The noiseless parser walks S then optional M and prepends a leading 1. Dummy-multiply and a ladder parsed as SAM do not yield \(d_p\). Finish: random \(a\), \(\gcd(a^{ex}-a\bmod n,n)\). If \(x\equiv d\pmod{p-1}\), Fermat gives \(a^{ex}\equiv a\pmod{p}\) but typically not \(\pmod q\). The same holds for \(x=d_p+k(p-1)\). Noisy SPA models a multiply as a peak of offset 8 plus \(\mathcal{N}(0,\sigma^2)\); Hamming weight alone does not separate S from M. Alignment is given. A profiled nearest-mean classifier labels samples, then the SAM parser runs on the labels.
+
+\section{Setup}
+Seeds \(\{0,1,2,3,4\}\). Moduli 512 and 1024 bits. Success: recovered integer equals \(d_p\); gcd returns \(p\) or \(q\). Reproduce: \texttt{python -m experiments.run\_all --outdir results}.
+
+\section{Results}
+\paragraph{E1/E3.}
+Unprotected CRT+SAM and message blinding: 100\% exact \(d_p\) and 100\% gcd on both key sizes. Dummy multiply and ladder: 0\%. Exponent blinding: 0\% exact \(d_p\), 100\% gcd on the recovered \(d_p'\).
+\paragraph{E2.}
+At \(\sigma\le 1\), BER is 0 and gcd succeeds. At \(\sigma=2\), mean BER \(\approx 2.4\%\), which desynchronizes the SAM parser, so exact \(d_p\) and gcd both drop to 0.
+\paragraph{E4.}
+At 1024 bits, traced CRT+SAM is about 2.8\,ms versus 7.3\,ms for full SAM modulo \(n\), and SPA sees about 510 bits instead of 1022---still enough to factor.
+
+\section{Limitations}
+Simulated peak, not a probe. Alignment given. No DPA, no OS jitter, no real tokens. Dummy multiply in Python is not a constant-energy hardware multiplier.
+
+\section{Conclusion}
+A single simulated SPA trace of unprotected RSA-CRT recovered \(d_p\) and factored 1024-bit \(n\); dummy multiply and a Montgomery ladder stopped the distinguisher; message blinding did not; exponent blinding hid \(d_p\) but not the gcd finish.
+
+\appendix
+\section{Why \(\gcd(a^{e d_p}-a,n)\) is \(p\)}
+Write \(ed_p=1+t(p-1)\). Then \(a^{ed_p}\equiv a\pmod p\) by Fermat. Replacing \(d_p\) by \(d_p+k(p-1)\) does not change the residue modulo \(p-1\).
+
+\begin{thebibliography}{6}
+\bibitem{messerges1999} T.~S. Messerges, E.~A. Dabbish, and R.~H. Sloan, ``Investigations of power analysis attacks on smartcards,'' in \emph{Proc. USENIX Workshop on Smartcard Technology}, 1999.
+\bibitem{kocher1999} P.~Kocher, J.~Jaffe, and B.~Jun, ``Differential power analysis,'' in \emph{Proc. CRYPTO}, 1999, pp.~388--397.
+\bibitem{coron1999} J.-S. Coron, ``Resistance against differential power analysis for elliptic curve cryptosystems,'' in \emph{Proc. CHES}, 1999, pp.~292--302.
+\bibitem{bdl1997} D.~Boneh, R.~A. DeMillo, and R.~J. Lipton, ``On the importance of checking cryptographic protocols for faults,'' in \emph{Proc. EUROCRYPT}, 1997, pp.~37--51.
+\bibitem{montgomery1987} P.~L. Montgomery, ``Speeding the Pollard and elliptic curve methods of factorization,'' \emph{Math. Comp.}, vol.~48, no.~177, pp.~243--264, 1987.
+\bibitem{kocher1996} P.~Kocher, ``Timing attacks on implementations of Diffie--Hellman, RSA, DSS, and other systems,'' in \emph{Proc. CRYPTO}, 1996, pp.~104--113.
+\end{thebibliography}
+\end{document}

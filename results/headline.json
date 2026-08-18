@@ -1,0 +1,11 @@
+{
+  "n_bits": 1024,
+  "crt_sam_spa": 1.0,
+  "crt_sam_gcd": 1.0,
+  "msg_blind_spa": 1.0,
+  "exp_blind_spa": 0.0,
+  "exp_blind_gcd": 1.0,
+  "ladder_spa": 0.0,
+  "sam_always_spa": 0.0,
+  "cv_sentence": "A single simulated SPA trace of unprotected RSA-CRT recovered d_p on 100% of 1024-bit trials and factored n via gcd (100%); a Montgomery ladder and dummy multiply made that distinguisher fail (0% / 0% exact d_p). Message blinding still leaked d_p (100%); exponent blinding hid d_p (0% exact) but the recovered d_p' still factored n (100%)."
+}

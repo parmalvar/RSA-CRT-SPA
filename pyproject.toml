@@ -1,0 +1,14 @@
+[project]
+name = "rsa-crt-spa"
+version = "0.1.0"
+description = "Simulated simple power analysis of textbook RSA-CRT"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.24", "matplotlib>=3.7"]
+
+[project.optional-dependencies]
+dev = ["pytest>=7.0"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+addopts = "-q"
